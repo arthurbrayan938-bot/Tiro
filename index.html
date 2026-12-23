@@ -1,0 +1,413 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ARENA FPS</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#050807;color:white;font-family:Arial;overflow:hidden}
+button,input,select{font:inherit}
+button{background:#09291b;color:#00ff91;border:1px solid #00ff91;border-radius:12px;padding:14px;font-weight:bold}
+input,select{width:100%;padding:14px;background:#07100b;color:white;border:1px solid #286b48;border-radius:9px;margin-top:7px}
+.screen{display:none;position:absolute;inset:0}
+.screen.active{display:block}
+#lobby{overflow:auto;padding:22px;background:radial-gradient(circle at top,#16442b,#050807 65%)}
+.logo{text-align:center;margin:35px 0}
+.logo h1{color:#00ff91;font-size:36px;letter-spacing:4px}
+.logo p{font-size:11px;color:#9ab7a4;letter-spacing:3px}
+.panel{background:#0a1710;border:1px solid #225a39;border-radius:15px;padding:19px;margin-bottom:15px}
+.panel h3{color:#00ff91}
+label{display:block;color:#a0b9a9;font-size:12px;margin-top:14px}
+.full{width:100%;margin-top:13px}
+.small{font-size:12px;color:#9aafa2;line-height:1.5}
+#roomCode{text-align:center;font-size:32px;letter-spacing:6px;color:#00ff91;margin:15px}
+#game{background:#000;overflow:hidden}
+#camera{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#101713}
+.shade{position:absolute;inset:0;background:#0002;pointer-events:none}
+.top{position:absolute;top:12px;left:10px;right:10px;display:flex;justify-content:space-between;gap:7px;pointer-events:none}
+.hud{background:#06130de8;border:1px solid #00ff9166;padding:10px;border-radius:10px;font-size:12px}
+#lifeBar{height:7px;width:90px;background:#633;border-radius:8px;margin-top:5px}
+#lifeFill{height:100%;width:100%;background:#00ff91;border-radius:8px}
+#ammo{color:#00ff91;font-size:18px}
+#players{position:absolute;right:10px;top:85px;background:#06130de8;border:1px solid #00ff9166;padding:9px;border-radius:10px;width:145px;font-size:11px;max-height:35%;overflow:auto}
+.player{border-bottom:1px solid #345;padding:7px 0}
+.player button{padding:5px;font-size:10px;margin-top:4px}
+#aim{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:34px;color:#00ff91;text-shadow:0 0 12px #00ff91;pointer-events:none}
+.bottom{position:absolute;bottom:17px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:end}
+.ctrl{height:70px;min-width:78px;font-size:12px;background:#06150deF}
+#shoot{width:100px;height:85px;background:#751919eF;border:2px solid #ff6060;color:white;font-size:16px}
+#qrBtn{position:absolute;top:12px;left:50%;transform:translateX(-50%);font-size:10px;padding:9px;background:#06130d}
+#message{display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#000b;border:2px solid #00ff91;padding:30px;border-radius:18px;font-size:38px;color:#00ff91;text-align:center;z-index:5;white-space:nowrap}
+#cameraStart{position:absolute;top:58%;left:50%;transform:translate(-50%,-50%);z-index:4;width:85%;max-width:300px;display:none}
+#qrScreen{display:none;position:absolute;inset:0;background:#020805f5;z-index:10;align-items:center;justify-content:center;flex-direction:column}
+#qrScreen.active{display:flex}
+#qr{background:white;padding:15px;border-radius:12px}
+#qrScreen p{text-align:center;color:#00ff91}
+#exit{position:absolute;bottom:110px;left:50%;transform:translateX(-50%);z-index:3;background:#310e0e;color:#ff7777;border-color:#ff7777;padding:8px}
+</style>
+</head>
+<body>
+
+<section id="lobby" class="screen active">
+ <div class="logo">
+  <div style="font-size:45px">🎯</div>
+  <h1>ARENA FPS</h1>
+  <p>HIDE • AIM • SURVIVE</p>
+ </div>
+
+ <div class="panel">
+  <h3>CRIAR SALA</h3>
+  <label>Seu nome</label>
+  <input id="hostName" placeholder="Seu nome" maxlength="14">
+  <label>Quantidade de jogadores</label>
+  <select id="maxPlayers">
+   <option value="2">2 jogadores</option>
+   <option value="3">3 jogadores</option>
+   <option value="4" selected>4 jogadores</option>
+   <option value="5">5 jogadores</option>
+   <option value="6">6 jogadores</option>
+   <option value="8">8 jogadores</option>
+  </select>
+  <button class="full" onclick="createRoom()">CRIAR PARTIDA</button>
+ </div>
+
+ <div class="panel">
+  <h3>ENTRAR NA SALA</h3>
+  <label>Seu nome</label>
+  <input id="joinName" placeholder="Seu nome" maxlength="14">
+  <label>Código da sala</label>
+  <input id="joinCode" placeholder="CÓDIGO" maxlength="12">
+  <button class="full" onclick="joinRoom()">ENTRAR NA PARTIDA</button>
+ </div>
+
+ <div class="panel" id="waiting" style="display:none">
+  <h3>SALA CRIADA</h3>
+  <div id="roomCode">------</div>
+  <button class="full" onclick="copyCode()">COPIAR CÓDIGO</button>
+  <p id="countPlayers" class="small"></p>
+  <div id="lobbyPlayers"></div>
+  <p class="small">A partida começa quando todos entrarem.</p>
+ </div>
+ <p class="small" style="text-align:center">Jogo virtual • Internet necessária • HTTPS necessário</p>
+</section>
+
+<section id="game" class="screen">
+ <video id="camera" autoplay muted playsinline></video>
+ <div class="shade"></div>
+ <button id="qrBtn" onclick="showQR()">MOSTRAR MEU QR</button>
+
+ <div class="top">
+  <div class="hud">
+   ❤️ <span id="hp">100</span>
+   <div id="lifeBar"><div id="lifeFill"></div></div>
+  </div>
+  <div class="hud">
+   <span id="ammo">10</span>/<span id="reserve">30</span>
+   <div style="font-size:9px;color:#aaa">MUNIÇÃO</div>
+  </div>
+ </div>
+
+ <div id="players">
+  <b style="color:#00ff91">ADVERSÁRIOS</b>
+  <div id="playerList"></div>
+ </div>
+
+ <div id="aim">+</div>
+ <div id="message"></div>
+ <button id="cameraStart" onclick="startCamera()">📷 ATIVAR CÂMERA</button>
+
+ <button id="exit" onclick="leave()">SAIR DA PARTIDA</button>
+ <div class="bottom">
+  <button class="ctrl" onclick="reload()">↻<br>RECARREGAR</button>
+  <div style="text-align:center;background:#06130ddd;padding:9px;border-radius:9px;font-size:10px">
+   ALVO<br><b id="targetName">NENHUM</b>
+  </div>
+  <button id="shoot" onclick="shoot()">🎯<br>ATIRAR</button>
+ </div>
+</section>
+
+<div id="qrScreen">
+ <h2 style="color:#00ff91">SEU IDENTIFICADOR</h2>
+ <div id="qr"></div>
+ <p>Mostre este QR para o adversário mirar.</p>
+ <button onclick="hideQR()">VOLTAR AO JOGO</button>
+</div>
+
+<script>
+let peer,host=false,myId,hostId,roomCode,myName;
+let players={},connections={};
+let max=4,phase="waiting",targetId=null;
+let cameraStream=null,scanner=null,scanActive=false;
+let scanTime=0;
+
+const $=id=>document.getElementById(id);
+function screen(id){
+ document.querySelectorAll(".screen").forEach(x=>x.classList.remove("active"));
+ $(id).classList.add("active");
+}
+function code(){return Math.random().toString(36).substring(2,8).toUpperCase()}
+function escapeHTML(s){
+ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function showMsg(t){
+ $("message").textContent=t;$("message").style.display="block";
+}
+function hideMsg(){$("message").style.display="none"}
+
+function createRoom(){
+ if(!window.Peer){alert("Confira sua internet.");return}
+ myName=$("hostName").value.trim()||"Anfitrião";
+ max=Number($("maxPlayers").value);
+ host=true;roomCode=code();
+ peer=new Peer(roomCode);
+ $("waiting").style.display="block";
+ $("roomCode").textContent="CONECTANDO";
+ peer.on("open",id=>{
+  myId=id;hostId=id;
+  players[id]=newPlayer(id,myName);
+  $("roomCode").textContent=id;update();
+ });
+ peer.on("connection",c=>{
+  c.on("data",d=>{
+   if(d.type==="join"){
+    if(phase!=="waiting"||Object.keys(players).length>=max){
+     c.send({type:"error",message:"Sala cheia ou partida iniciada."});
+     c.close();return;
+    }
+    if(players[c.peer])return;
+    connections[c.peer]=c;
+    players[c.peer]=newPlayer(c.peer,d.name);
+    c.send({type:"state",players,phase,max});
+    broadcast();update();
+    if(Object.keys(players).length===max)startCountdown();
+   }else action(c.peer,d);
+  });
+  c.on("close",()=>{
+   if(players[c.peer]){
+    delete players[c.peer];delete connections[c.peer];
+    broadcast();update();
+    if(phase==="waiting"&&Object.keys(players).length===max)startCountdown();
+   }
+  });
+ });
+ peer.on("error",e=>alert("Conexão: "+e.type+". Tente novamente."));
+}
+function newPlayer(id,name){
+ return {id,name,hp:100,alive:true,ammo:10,reserve:30};
+}
+
+function joinRoom(){
+ if(!window.Peer){alert("Confira a internet.");return}
+ let room=$("joinCode").value.trim().toUpperCase();
+ if(!room){alert("Digite o código.");return}
+ myName=$("joinName").value.trim()||"Convidado";
+ host=false;hostId=room;
+ peer=new Peer();
+ peer.on("open",id=>{
+  myId=id;
+  let c=peer.connect(room,{reliable:true});
+  connections.host=c;
+  c.on("open",()=>c.send({type:"join",name:myName}));
+  c.on("data",d=>{
+   if(d.type==="error"){alert(d.message);reset();return}
+   if(d.type==="state")receiveState(d);
+   if(d.type==="countdown")countdown(d.n);
+   if(d.type==="start"){
+    phase="playing";screen("game");$("cameraStart").style.display="block";
+    showMsg("VAI!");setTimeout(hideMsg,900);render();
+   }
+   if(d.type==="end"){phase="finished";showMsg(d.message)}
+  });
+  c.on("close",()=>{showMsg("ANFITRIÃO DESCONECTOU")});
+ });
+ peer.on("error",e=>alert("Não foi possível entrar: "+e.type));
+}
+
+function receiveState(d){
+ players=d.players;phase=d.phase;max=d.max;
+ if(phase==="playing"||phase==="finished")screen("game");
+ update();
+ if(phase==="playing")$("cameraStart").style.display="block";
+}
+
+function sendHost(d){
+ if(host)action(myId,d);
+ else if(connections.host?.open)connections.host.send(d);
+}
+
+function broadcast(){
+ const data={type:"state",players,phase,max};
+ Object.values(connections).forEach(c=>{if(c?.open)c.send(data)});
+}
+
+function startCountdown(){
+ if(!host||phase!=="waiting")return;
+ phase="countdown";broadcast();screen("game");
+ let n=3;countdown(n);
+ let timer=setInterval(()=>{
+  n--;
+  if(n>0){countdown(n);Object.values(connections).forEach(c=>c.open&&c.send({type:"countdown",n}))}
+  else{
+   clearInterval(timer);phase="playing";
+   broadcast();
+   Object.values(connections).forEach(c=>c.open&&c.send({type:"start"}));
+   $("cameraStart").style.display="block";
+   showMsg("VAI!");setTimeout(hideMsg,1000);
+   render();
+  }
+ },1000);
+ Object.values(connections).forEach(c=>c.open&&c.send({type:"countdown",n}));
+}
+function countdown(n){screen("game");showMsg(n);}
+
+async function startCamera(){
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw Error("Câmera exige HTTPS.");
+  cameraStream=await navigator.mediaDevices.getUserMedia({
+   audio:false,video:{facingMode:{ideal:"environment"}}
+  });
+  $("camera").srcObject=cameraStream;
+  $("cameraStart").style.display="none";
+  startScanner();
+ }catch(e){alert("Não foi possível abrir a câmera. Autorize o acesso e use HTTPS.")}
+}
+
+async function startScanner(){
+ if(!("BarcodeDetector" in window)){
+  showMsg("QR NÃO SUPORTADO");
+  setTimeout(hideMsg,1500);return;
+ }
+ try{
+  scanner=new BarcodeDetector({formats:["qr_code"]});
+  scanActive=true;
+  scanLoop();
+ }catch(e){console.log(e)}
+}
+async function scanLoop(){
+ if(!scanActive)return;
+ let video=$("camera");
+ if(video.readyState>=2){
+  try{
+   let codes=await scanner.detect(video);
+   let found=codes.find(x=>x.rawValue.startsWith("ARENA|"));
+   if(found){
+    let id=found.rawValue.substring(6);
+    if(id!==myId&&players[id]?.alive){
+     targetId=id;scanTime=Date.now();
+     $("targetName").textContent=players[id].name;
+    }
+   }else if(Date.now()-scanTime>1500){
+    targetId=null;$("targetName").textContent="NENHUM";
+   }
+  }catch(e){}
+ }
+ requestAnimationFrame(scanLoop);
+}
+
+function showQR(){
+ $("qr").innerHTML="";
+ $("qrScreen").classList.add("active");
+ new QRCode($("qr"),{
+  text:"ARENA|"+myId,width:220,height:220,
+  colorDark:"#000000",colorLight:"#ffffff"
+ });
+}
+function hideQR(){$("qrScreen").classList.remove("active")}
+
+function shoot(){
+ if(phase!=="playing")return;
+ if(!targetId||Date.now()-scanTime>1500){
+  showMsg("MIRE NO QR!");
+  setTimeout(hideMsg,900);return;
+ }
+ sendHost({type:"shoot",target:targetId});
+}
+function reload(){
+ if(phase==="playing")sendHost({type:"reload"});
+}
+
+function action(id,d){
+ if(!host||phase!=="playing")return;
+ let shooter=players[id];
+ if(!shooter||!shooter.alive)return;
+ if(d.type==="shoot"){
+  let victim=players[d.target];
+  if(!victim||!victim.alive||victim.id===id)return;
+  if(shooter.ammo<=0)return;
+  shooter.ammo--;
+  victim.hp=Math.max(0,victim.hp-20);
+  if(victim.hp===0)victim.alive=false;
+  broadcast();update();checkWinner();
+ }
+ if(d.type==="reload"){
+  let amount=Math.min(10-shooter.ammo,shooter.reserve);
+  if(amount<=0)return;
+  shooter.ammo+=amount;shooter.reserve-=amount;
+  broadcast();update();
+ }
+}
+function checkWinner(){
+ let alive=Object.values(players).filter(p=>p.alive);
+ if(alive.length<=1){
+  phase="finished";
+  let msg=alive.length?alive[0].name+" VENCEU!":"EMPATE!";
+  broadcast();
+  Object.values(connections).forEach(c=>c.open&&c.send({type:"end",message:msg}));
+  showMsg(msg);
+ }
+}
+function render(){
+ if(!players[myId])return;
+ let me=players[myId];
+ $("hp").textContent=me.hp;
+ $("lifeFill").style.width=me.hp+"%";
+ $("ammo").textContent=me.ammo;
+ $("reserve").textContent=me.reserve;
+ $("playerList").innerHTML=Object.values(players).map(p=>
+  `<div class="player">
+   ${p.alive?"🟢":"🔴"} ${escapeHTML(p.name)}
+   <br>${p.hp} HP
+   ${p.id!==myId&&p.alive?`<br><button onclick="selectPlayer('${p.id}')">SELECIONAR</button>`:""}
+  </div>`
+ ).join("");
+}
+function selectPlayer(id){
+ // A seleção visual não substitui a identificação por QR.
+ if(players[id]?.alive){
+  $("targetName").textContent="APONTE PARA O QR";
+ }
+}
+function update(){
+ $("countPlayers").textContent="Jogadores: "+Object.keys(players).length+" / "+max;
+ $("lobbyPlayers").innerHTML=Object.values(players).map(p=>
+  `<div class="player">${escapeHTML(p.name)} ${p.id===myId?"(VOCÊ)":""}</div>`
+ ).join("");
+ render();
+}
+function copyCode(){
+ navigator.clipboard?.writeText(roomCode)
+ .then(()=>alert("Código copiado!"))
+ .catch(()=>alert("Código: "+roomCode));
+}
+function leave(){
+ if(confirm("Sair da partida?"))reset();
+}
+function reset(){
+ if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop());
+ scanActive=false;
+ if(peer)peer.destroy();
+ peer=null;players={};connections={};myId=null;targetId=null;
+ phase="waiting";host=false;cameraStream=null;
+ $("waiting").style.display="none";
+ $("camera").srcObject=null;
+ $("qrScreen").classList.remove("active");
+ $("cameraStart").style.display="none";
+ hideMsg();screen("lobby");
+}
+</script>
+</body>
+</html>
